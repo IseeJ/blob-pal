@@ -42,7 +42,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 #menu .stats4+.cap{margin:3px 0}
 #menu .row.care{margin-bottom:3px}
 #menu .row.care button,#menu .row.five button{font-size:7px;padding:3px 1px}
-#menu .row button br+*{vertical-align:-1px}
+#menu .row.feed{margin-top:8px}
+#menu .row.feed button{font-size:7px;line-height:11px;padding:6px 1px}
+#menu .row.feed .coin{margin-right:3px}
 .big{font-size:16px;line-height:22px;margin-top:2px}
 .row{display:flex;gap:4px;justify-content:center}
 .lcd button{background:transparent;border:2px solid var(--ink);padding:6px 5px;font-size:8px;line-height:10px;border-radius:0;flex:1 1 0;min-width:0}
@@ -53,7 +55,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .row.five button{font-size:7px;padding:6px 1px}
 #over.full{top:0;gap:2px;padding:2px 6px}
 #over.full .cap{margin:0;min-height:10px;line-height:10px;font-size:6px}
-.row.ed button{font-size:6px;padding:2px 1px}
+#over .row.ed button{font-size:6px;padding:2px 1px}
+.lcd .row button{white-space:nowrap;overflow:hidden} /* labels never wrap, so a row can never grow and push others off the screen */
 .edlab{flex:2.4;font-size:7px;align-self:center;text-align:center}
 #edcv{display:block;width:256px;height:160px;margin:0 auto;border:2px solid var(--ink);box-sizing:content-box;image-rendering:pixelated;cursor:crosshair;touch-action:none;flex:none}
 .pal{display:flex;gap:4px;justify-content:center}
@@ -449,10 +452,10 @@ function edAct(a){
 }
 function edHtml(){
   function tb(t,l){return '<button data-act="ed:'+t+'"'+(ED.tool===t?' class="tab"':'')+'>'+l+'</button>';}
-  return '<div class="row ed">'+btn('ed:prev','&lt;')+'<span class="edlab" id="edlab"></span>'+btn('ed:next','&gt;')+'<button data-act="ed:onion"'+(ED.onion?' class="tab"':'')+'>ONION '+(ED.onion?'ON':'OFF')+'</button></div>'+
+  return '<div class="row ed">'+btn('ed:prev','&lt;')+'<span class="edlab" id="edlab"></span>'+btn('ed:next','&gt;')+'<button data-act="ed:onion"'+(ED.onion?' class="tab"':'')+'>ONION</button></div>'+
     '<canvas id="edcv" width="256" height="160"></canvas>'+
     '<div class="pal">'+EPAL.map(function(c,i){return '<button data-act="ed:col:'+i+'" aria-label="colour '+(i+1)+'" class="'+(ED.tool!=='erase'&&ED.col===c?'on':'')+'" style="background:'+c+'"></button>';}).join('')+'<input type="color" id="edwheel" aria-label="Any colour" title="Any colour" value="'+(/^#[0-9a-f]{6}$/i.test(ED.col)?ED.col:'#4a1c1c')+'"></div>'+
-    '<div class="row ed">'+tb('pen','PEN')+tb('erase','ERASE')+tb('fill','FILL')+tb('pick','PICK')+btn('ed:size','SIZE '+ED.size)+btn('ed:undo','UNDO')+'</div>'+
+    '<div class="row ed">'+tb('pen','PEN')+tb('erase','ERASE')+tb('fill','FILL')+tb('pick','PICK')+btn('ed:size','SIZE'+ED.size)+btn('ed:undo','UNDO')+'</div>'+
     '<div class="row ed">'+btn('ed:copy','COPY LAST')+btn('ed:clear','CLEAR')+btn('ed:load','ADD PNG')+'<button data-act="ed:play"'+(ED.play?' class="tab"':'')+'>PLAY</button></div>'+
     '<div class="row ed"><input id="edname" maxlength="8" aria-label="Pet name" value="'+ED.n.replace(/[^A-Z0-9 ]/g,'')+'">'+btn('ed:save','SAVE')+(ED.id?btn('ed:del','DELETE'):'')+btn('ed:back','BACK')+'</div>'+
     '<div class="cap" id="edmsg">'+(ED.msg||'FACE RIGHT. FEET ON THE RED LINE.')+'</div>';
@@ -490,7 +493,8 @@ function growBy(p,mins){ /* growth that did not come from a focus session; retur
   jingle([659,784,1047]);return 'IT GREW BY '+hm(mins)+'!';}
 function magic(i){var mg=MAGIC[i],p=S.pets[S.active];if(!mg||ACT||S.session)return;
   if(!spend(mg.cost)){homeMsg='NOT ENOUGH COINS FOR THAT';noteUntil=Date.now()+2500;view='home';render();return;}
-  homeMsg=growBy(p,mg.h*60);noteUntil=Date.now()+4000;ACT={type:'magic',t0:f,len:34};happyUntil=Date.now()+3400;save();view='home';render();}
+  careTick();S.care.h=Math.min(100,S.care.h+35); /* magic food is food too */
+  homeMsg=growBy(p,mg.h*60);noteUntil=Date.now()+5000;ACT={type:'feed',magic:true,t0:f,len:40};A.walk=false;save();view='home';render();}
 
 /* Ids the starter items and kinds had before they moved into the content folders, so older saves keep what they owned. */
 var OLDID={bow:'pi_hat_bow',sprout:'pi_hat_leaf',party:'pi_hat_party',tophat:'pi_hat_top-hat',crown:'pi_hat_crown',halo:'pi_hat_halo',bowtie:'pi_costume_bow-tie',bell:'pi_costume_bell',bandana:'pi_costume_bandana',glasses:'pi_costume_glasses',medal:'pi_costume_medal',stars:'pi_scene_starry',hearts:'pi_scene_hearts',checker:'pi_scene_arcade',sunset:'pi_scene_sunset',yarn:'pi_toy_yarn',fish:'pi_toy_fish',cactus:'pi_toy_cactus',boombox:'pi_toy_boombox',tv:'pi_toy_tv'};
@@ -525,6 +529,7 @@ function drawWear(img,cxU,groundU,sc,flip,dx,dy){ /* dx, dy: how far this pet's 
 
 /* ---------- care: food, fun and clean run down over real time (not while you focus) ---------- */
 var RATE={h:100/480,f:100/360,c:100/600},ACT=null,noteUntil=0; /* points per minute: about 8, 6 and 10 hours from full to empty */
+SP.mfood=mk(["....#....","...#y#...","####y####","#yyywyyy#",".#yyyyy#.","..#yyy#..",".#yy#yy#.","#y##.##y#","##.....##"]); /* magic food: a star candy */
 SP.food=mk(["....#....","...#w#...","..#www#..",".#wwwww#.",".#w###w#.","#ww###ww#","#ww###ww#",".#######."]);
 SP.ball=mk(["..###..",".#rrr#.","#rwrrr#","#rrrrr#","#rrrrr#",".#rrr#.","..###.."]);
 SP.poop=mk(["...n...","..nnn..",".nnnnn.",".n#n#n.","nnnnnnn"]);
@@ -548,14 +553,14 @@ function drawCare(front){ /* the food, the ball and the broom sparkle; poops sit
   if(sweep>=0)n=ACT.poops;
   for(i=0;i<n;i++)if(px[i]>sweep)spr(ctx,SP.poop,px[i],GROUND-10,2);
   if(!ACT)return;
-  if(ACT.type==='magic'){for(i=0;i<7;i++){var ma=i*0.9+t/5,mr=14+t*0.9,mx=Math.round(A.x+Math.cos(ma)*mr),my=Math.round(GROUND-34+Math.sin(ma)*mr*0.6);ctx.fillStyle=i%2?PAL.y:PAL.p;ctx.fillRect(mx-2,my,5,1);ctx.fillRect(mx,my-2,1,5);}}
-  else if(ACT.type==='feed'){var fx=Math.max(2,Math.min(W-20,A.x+(A.flip?-(front+20):front+2))),fy=t<8?10+(GROUND-26)*t/8:GROUND-16,left=t<14?9:(t<20?6:(t<26?3:0));
-    ctx.save();ctx.beginPath();ctx.rect(fx,0,left*2,H);ctx.clip();spr(ctx,SP.food,fx,half(fy),2);ctx.restore();}
+  if(ACT.magic&&t>26){for(i=0;i<7;i++){var ma=i*0.9+t/5,mr=10+(t-26)*2.2,mx=Math.round(A.x+Math.cos(ma)*mr),my=Math.round(GROUND-34+Math.sin(ma)*mr*0.6);ctx.fillStyle=i%2?PAL.y:PAL.p;ctx.fillRect(mx-2,my,5,1);ctx.fillRect(mx,my-2,1,5);}} /* sparkles burst out once the star is eaten */
+  if(ACT.type==='feed'){var fx=Math.max(2,Math.min(W-20,A.x+(A.flip?-(front+20):front+2))),fy=t<8?10+(GROUND-26)*t/8:GROUND-16,left=t<14?9:(t<20?6:(t<26?3:0));
+    ctx.save();ctx.beginPath();ctx.rect(fx,0,left*2,H);ctx.clip();spr(ctx,ACT.magic?SP.mfood:SP.food,fx,half(fy),2);ctx.restore();}
   else if(ACT.type==='play'){var toy=EQ().toy&&BYID[EQ().toy],bx=10+(W-30)*(0.5+0.5*Math.cos(t/ACT.len*2*Math.PI)),by=GROUND-Math.abs(Math.sin(t/6*Math.PI))*26;
     if(toy&&toy.sp)spr(ctx,toy.sp,half(bx),half(by-toy.sp.h*2),2);else if(toy&&toy.img)ctx.drawImage(toy.img,half(bx),half(by-toy.img.height),toy.img.width,toy.img.height);else spr(ctx,SP.ball,half(bx),half(by-14),2);
     A.flip=bx<A.x;}
   else if(ACT.type==='clean'){ctx.fillStyle=INK;for(i=0;i<7;i++){var sy=6+i*14+(t%2)*4,sx=Math.round(sweep)-(i%2)*5;ctx.fillRect(sx-2,sy,5,1);ctx.fillRect(sx,sy-2,1,5);}}
-  if(t>=ACT.len)ACT=null;
+  if(t>=ACT.len){if(ACT.magic)happyUntil=Date.now()+2600;ACT=null;}
 }
 
 /* ---------- state ---------- */
@@ -727,8 +732,8 @@ function render(keep){
       '<div class="row care">'+btn('feed','FEED')+btn('play','PLAY',egg)+btn('clean','CLEAN',egg)+'</div>'+
       '<div class="row five">'+btn('focus','FOCUS')+btn('gacha','GACHA')+btn('pets','PETS')+btn('items','ITEMS')+btn('more','MORE')+'</div>';
   }else if(view==='feed'){
-    h='<div class="cap">'+(fi<2?'EGGS ONLY EAT MAGIC FOOD':'RICE FILLS IT UP. MAGIC FOOD ADDS GROWTH')+'</div><div class="row">'+btn('rice','RICE<br>FREE',fi<2)+
-      MAGIC.map(function(mg,i){return btn('magic:'+i,'MAGIC +'+mg.h+'H<br>'+coin(mg.cost),!canPay(mg.cost));}).join('')+btn('back','BACK')+'</div>';
+    h='<div class="row feed">'+btn('rice','RICE<br>FREE',fi<2)+
+      MAGIC.map(function(mg,i){return btn('magic:'+i,'MAGIC<br>+'+mg.h+'H<br>'+coin(mg.cost),!canPay(mg.cost));}).join('')+btn('back','BACK')+'</div>';
   }else if(view==='setup'){
     h='<div class="big">'+S.dur+' MIN</div><div class="cap">EARN '+coin(reward(S.dur,true))+' IF YOU FINISH</div>'+
       '<div class="row">'+btn('less','-5',S.dur<=5)+btn('more5','+5',S.dur>=120)+btn('start','START')+btn('back','BACK')+'</div>';
@@ -778,7 +783,7 @@ function render(keep){
   }else if(view==='edit'){over.innerHTML=edHtml();edDraw();
   }else if(view==='more'){
     if(showCode)over.innerHTML='<div class="cap">SAVE CODE: COPY TO BACK UP, OR PASTE ONE AND LOAD</div><textarea id="code" spellcheck="false">'+btoa(JSON.stringify(S))+'</textarea><div class="cap" id="cmsg">&nbsp;</div><div style="flex:1"></div><div class="row">'+btn('copy','COPY')+btn('loadcode','LOAD')+btn('codeback','BACK')+'</div>';
-    else over.innerHTML=(cheating()?'<div class="cap mid">TESTER CHEATS ARE ON</div><div class="row">'+btn('ch:coins','COINS: '+(S.inf?'ENDLESS':'NORMAL'))+btn('ch:fast','CLOCK: x'+(S.fast?'60':'1'))+'</div><div class="row">'+btn('ch:grow','GROW +1 HOUR')+btn('ch:egg','NEW EGG')+btn('ch:off','CHEATS OFF')+'</div>':'')+'<div class="stats">TOTAL FOCUS<b>'+hm(S.total)+'</b><br>SESSIONS<b>'+S.sessions+'</b><br>DAY STREAK<b>'+S.streak+'</b><br>PETS<b>'+S.pets.length+'</b><br>KINDS FOUND<b>'+S.dex.length+'/'+kindCount()+'</b><br>ITEMS<b>'+S.owned.length+'/'+ITEMS.length+'</b><br>CONTENT<b>'+(PACK?PACKPETS.length+' PETS, '+ITEMS.length+' ITEMS':'BUILT-IN')+'</b><br>VERSION<b>24</b><br>AGE<b>'+Math.floor((Date.now()-S.born)/864e5)+' DAYS</b></div>'+
+    else over.innerHTML=(cheating()?'<div class="cap mid">TESTER CHEATS ARE ON</div><div class="row">'+btn('ch:coins','COINS: '+(S.inf?'ENDLESS':'NORMAL'))+btn('ch:fast','CLOCK: x'+(S.fast?'60':'1'))+'</div><div class="row">'+btn('ch:grow','+1 HOUR')+btn('ch:egg','NEW EGG')+btn('ch:off','CHEATS OFF')+'</div>':'')+'<div class="stats">TOTAL FOCUS<b>'+hm(S.total)+'</b><br>SESSIONS<b>'+S.sessions+'</b><br>DAY STREAK<b>'+S.streak+'</b><br>PETS<b>'+S.pets.length+'</b><br>KINDS FOUND<b>'+S.dex.length+'/'+kindCount()+'</b><br>ITEMS<b>'+S.owned.length+'/'+ITEMS.length+'</b><br>CONTENT<b>'+(PACK?PACKPETS.length+' PETS, '+ITEMS.length+' ITEMS':'BUILT-IN')+'</b><br>VERSION<b>26</b><br>AGE<b>'+Math.floor((Date.now()-S.born)/864e5)+' DAYS</b></div>'+
       '<div class="row">'+btn('sound','SOUND '+(S.sound?'ON':'OFF'))+btn('shell','SHELL COLOR')+'</div>'+(document.body.classList.contains('app')?'<div class="row">'+btn('size','SIZE '+Math.round(S.size*100)+'%')+btn('ontop','ON TOP '+(S.top?'ON':'OFF'))+btn('quit','QUIT')+'</div>':'')+'<div class="row">'+btn('code','SAVE CODE')+btn('reset',Date.now()<resetArm?'REALLY? AGAIN':'RESET ALL')+'</div><div class="row">'+btn('back','BACK')+'</div>';
   }
   [].forEach.call(over.querySelectorAll('.grid canvas'),function(c){var x=c.getContext('2d');x.setTransform(2,0,0,2,0,0);

@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Blob Pal Studio</title>
+<meta name="description" content="Blob Pal Studio is a pixel art editor for making Blob Pal pets and gacha items. Draw the 12 animation frames of a pet with onion skin, or a hat, costume, toy or scene, watch a live preview on the pet, and export a PNG at the exact size the game needs. Chunky pixel-art interface in pink, cream and dark maroon that matches the Blob Pal toy. Also a sprite sheet maker, pixel drawing tool and frame animation editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* One visual world, the Blob Pal toy: pink shell panels, a dark-framed pale screen, yellow buttons, 4px pixel edges.
+   Layout: tools left, drawing screen in the middle, preview and export right; stacks to one column when narrow. */
+:root{--bg:#cfe0d2;--line:#3b2b33;--shell:#f4b6b9;--shell-lite:#f9dadb;--shell-dark:#d99599;--lcd:#e2e5db;--ink:#4a1c1c;--key:#f8df86;--key-lite:#fff3c2;--key-dark:#d6b558;--warn:#c0504d;
+  --display:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;--body:"Press Start 2P",ui-monospace,Menlo,Consolas,monospace;color-scheme:light}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0;overscroll-behavior:none;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:8px/1.7 var(--body);padding:16px;-webkit-font-smoothing:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation} /* no text selection, long-press menus or double-tap zoom while drawing */
+button,input,select{font:inherit;color:inherit}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+/* pixel edges: four offset shadows leave the corners notched */
+.px{box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line);margin:4px}
+.panel{background:var(--shell);padding:12px;display:flex;flex-direction:column;gap:10px;position:relative}
+.panel::before{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 4px 4px 0 var(--shell-lite),inset -4px -4px 0 var(--shell-dark)}
+.btn{background:var(--key);border:0;padding:8px 6px;cursor:pointer;text-align:center;box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line),inset 4px 4px 0 var(--key-lite),inset -4px -4px 0 var(--key-dark);margin:4px;min-width:0;line-height:1.3}
+.btn:active,.btn.on{background:var(--ink);color:var(--lcd);box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line)}
+.btn:focus-visible,.sw:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:4px}
+.btn:disabled{opacity:.45;cursor:default}
+@media (pointer:coarse){.btn{padding:13px 6px;min-height:44px}} /* finger and pencil sized */
+h1,h2{font:inherit;margin:0}
+h2{font-size:8px;letter-spacing:1px;border-bottom:4px solid var(--line);padding-bottom:6px}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-bottom:12px}
+.top h1{font-size:14px;letter-spacing:1px}
+.top h1 small{display:block;font-size:8px;margin-top:6px;letter-spacing:0}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;margin-left:auto}
+.tabs .btn{padding:10px 12px}
+</style>
+<header class="top">
+  <h1>BLOB PAL STUDIO<small>DRAW PETS AND ITEMS FOR YOUR GAME</small></h1>
+  <nav class="tabs" id="tabs" aria-label="What to draw"></nav>
+</header>
+
+<style>
+.work{display:grid;grid-template-columns:190px minmax(0,1fr) 316px;gap:12px;align-items:start}
+@media (max-width:1040px){.work{grid-template-columns:190px minmax(0,1fr)}.side{grid-column:1/-1;display:grid!important;grid-template-columns:1fr 1fr;align-items:start}} /* tablet upright: tools stay beside the drawing, preview and save go underneath */
+@media (max-width:640px){.work{grid-template-columns:minmax(0,1fr)}.stage{order:-1}.side{grid-template-columns:minmax(0,1fr)}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
+.pal{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:4px}
+.sw{height:24px;touch-action:manipulation;border:0;padding:0;cursor:pointer;box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line)}
+.sw.on{box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line),0 0 0 8px #fff}
+.colrow{display:flex;align-items:center;gap:10px;padding:0 4px}
+.colrow input[type=color]{width:44px;height:28px;padding:0;border:4px solid var(--line);background:#fff;cursor:pointer}
+.cur{width:28px;height:28px;border:4px solid var(--line)}
+@media (pointer:coarse){.sw{height:36px}.pal{gap:8px}.colrow input[type=color]{width:56px;height:40px}}
+</style>
+<main class="work">
+  <section class="panel px" aria-label="Tools">
+    <h2>TOOLS</h2>
+    <div class="grid2" id="tools"></div>
+    <h2 id="bl">BRUSH SIZE</h2>
+    <div class="grid4" id="sizes" role="group" aria-labelledby="bl"></div>
+    <h2>COLOUR</h2>
+    <div class="pal" id="pal"></div>
+    <div class="colrow"><span class="cur" id="cur" aria-hidden="true"></span><label for="custom">OWN</label><input type="color" id="custom" value="#4a1c1c"></div>
+    <h2>THIS FRAME</h2>
+    <div class="grid2">
+      <button class="btn" id="undo">UNDO</button><button class="btn" id="redo">REDO</button>
+      <button class="btn" id="flip">FLIP</button><button class="btn" id="clear">CLEAR</button>
+    </div>
+    <div class="grid4" aria-label="Move the drawing">
+      <button class="btn" data-mv="-1,0" aria-label="Move left">&lt;</button><button class="btn" data-mv="0,-1" aria-label="Move up">^</button>
+      <button class="btn" data-mv="0,1" aria-label="Move down">v</button><button class="btn" data-mv="1,0" aria-label="Move right">&gt;</button>
+    </div>
+  </section>
+
+<style>
+.stage{display:flex;flex-direction:column;gap:12px;min-width:0}
+.frow{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+.frow .name{font-size:10px;padding:0 10px;min-width:150px;text-align:center}
+.frow .gap{flex:1}
+.screen{background:var(--line);padding:12px;position:relative}
+.screen canvas{display:block;width:100%;height:auto;background:var(--lcd);cursor:crosshair;touch-action:none;-webkit-user-select:none;user-select:none}
+.msg{min-height:14px;text-align:center}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;padding:4px}
+.thumb{background:var(--lcd);border:0;padding:2px 2px 4px;cursor:pointer;box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line);font-size:6px;line-height:1.4;min-width:0;overflow:hidden}
+.thumb canvas{display:block;width:100%;height:auto}
+.thumb.on{background:var(--key);box-shadow:-4px 0 0 var(--line),4px 0 0 var(--line),0 -4px 0 var(--line),0 4px 0 var(--line),0 0 0 8px #fff}
+@media (max-width:560px){.strip{grid-template-columns:repeat(3,1fr)}}
+</style>
+  <section class="stage" aria-label="Drawing">
+    <div class="panel px">
+      <div class="frow">
+        <button class="btn" id="prev" aria-label="Previous frame">&lt;</button>
+        <span class="name" id="fname">1/12 IDLE 1</span>
+        <button class="btn" id="next" aria-label="Next frame">&gt;</button>
+        <button class="btn" id="copyprev">COPY LAST FRAME</button>
+        <span class="gap"></span>
+        <button class="btn" id="onion">ONION</button>
+        <button class="btn" id="guide">CAT GUIDE</button>
+        <button class="btn" id="gridb">GRID</button>
+      </div>
+      <div class="screen px"><canvas id="cv" width="640" height="400" aria-label="Drawing area"></canvas></div>
+      <div class="msg" id="msg" role="status"></div>
+      <div class="strip" id="strip" aria-label="Frames"></div>
+    </div>
+  </section>
+
+<style>
+.side{display:flex;flex-direction:column;gap:12px}
+.pv{background:var(--line);padding:8px}
+.pv canvas{display:block;width:100%;height:auto;background:var(--lcd)}
+.field{display:flex;flex-direction:column;gap:6px}
+.field input[type=text]{border:4px solid var(--line);background:#fff;padding:8px;text-transform:uppercase;width:100%;border-radius:0;font-size:16px;line-height:1.2;-webkit-user-select:text;user-select:text;-webkit-appearance:none} /* 16px keeps the iPad from zooming in when you tap the box */
+.help{line-height:1.9;margin:0}
+.help b{font-weight:400;background:var(--key);padding:1px 3px}
+#file{display:none}
+</style>
+  <aside class="side" aria-label="Preview and export">
+    <section class="panel px">
+      <h2>IN THE GAME</h2>
+      <div class="pv px"><canvas id="pv" width="280" height="200" aria-label="Preview"></canvas></div>
+      <div class="grid3" id="motions"></div>
+      <button class="btn" id="onwho">SHOWN ON: CAT</button>
+    </section>
+    <section class="panel px">
+      <h2>SAVE</h2>
+      <div class="field"><label for="nm">NAME (UP TO 8 LETTERS)</label><input type="text" id="nm" maxlength="8" autocomplete="off" spellcheck="false"></div>
+      <div class="field"><span id="rlabel">HOW RARE</span><div class="grid3" id="stars" role="group" aria-labelledby="rlabel"></div></div>
+      <button class="btn" id="export">EXPORT PNG</button>
+      <div class="grid2"><button class="btn" id="import">OPEN A PNG</button><button class="btn" id="fresh">NEW (BLANK)</button></div>
+      <button class="btn" id="fromcat">START FROM THE CAT</button>
+      <input type="file" id="file" accept="image/png">
+      <p class="help" id="help"></p>
+    </section>
+  </aside>
+</main>
+
+<script>
+(function(){
+'use strict';
+var CAT='data:image/png;base64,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';
+var INK='#4a1c1c',LCD='#e2e5db',LINE='#3b2b33';
+var FRAMES=['IDLE 1','IDLE 2','BLINK','WALK 1','WALK 2','SAD 1','CROUCH','JUMP','HAPPY','FOCUS 1','FOCUS 2','SAD 2'];
+var F={idle1:0,idle2:1,blink:2,walk1:3,walk2:4,sad1:5,crouch:6,jump:7,happy:8,focus1:9,focus2:10,sad2:11};
+var MODES={
+  pet:{label:'PET',w:64,h:40,n:12,cols:6,folder:'pets',def:'my-pet',help:'12 frames. Face right, feet on the red line. Do not draw the hop or the walk; the game moves the pet. Frames you leave empty copy the one before. Export gives one <b>384 x 80</b> sheet.'},
+  hat:{label:'HAT',w:32,h:20,n:1,cols:1,folder:'hats',def:'my-hat',help:'Up to <b>32 x 20</b>. The red bottom row sits on the top of the head, and the red line is the middle of the head. The faint cat shows where the ears are.'},
+  costume:{label:'COSTUME',w:64,h:40,n:1,cols:1,folder:'costumes',def:'my-wear',help:'<b>64 x 40</b>, drawn over the cat. Put the scarf, glasses or cape where it belongs on the cat; the game keeps that spot on every pet.'},
+  toy:{label:'TOY',w:40,h:40,n:1,cols:1,folder:'toys',def:'my-toy',help:'Up to <b>40 x 40</b>. The red bottom row is the ground. The toy sits at the right of the screen and PLAY uses it as the ball.'},
+  scene:{label:'SCENE',w:140,h:100,n:1,cols:1,folder:'scenes',def:'my-scene',help:'<b>140 x 100</b>, the whole screen. The red line is where the pet stands. Fill the background; nothing is drawn behind a scene.'}
+};
+var PALETTE=['#4a1c1c','#ffffff','#ff9aa5','#e8505b','#f08a4b','#f6c445','#58b368','#4d9de0','#9b6dd6','#8a5a3c','#000000','#8a8f9c','#c9ccd4','#2f6f5e','#ff00ff'];
+var TOOLS=[['pen','PEN'],['erase','ERASE'],['fill','FILL'],['pick','PICK']];
+var MOTIONS=[['idle','IDLE'],['walk','WALK'],['hop','HOP'],['happy','HAPPY'],['focus','FOCUS'],['sad','SAD']];
+function $(id){return document.getElementById(id);}
+function mkCanvas(w,h){var c=document.createElement('canvas');c.width=w;c.height=h;return c;}
+
+/* ---------- documents: one per mode, each a small sheet of frames ---------- */
+var brush=1,mode='pet',docs={},tool='pen',col=PALETTE[0],onion=true,guide=true,grid=true,motion='idle',onMine=false,catSheet=null,dirty=true,DL=null;
+Object.keys(MODES).forEach(function(k){var m=MODES[k],c=mkCanvas(m.w*m.cols,m.h*Math.ceil(m.n/m.cols));
+  docs[k]={cv:c,x:c.getContext('2d',{willReadFrequently:true}),fr:0,undo:[],redo:[],name:'',stars:1};});
+function M(){return MODES[mode];}
+function D(){return docs[mode];}
+function off(d,m,fr){return [(fr%m.cols)*m.w,Math.floor(fr/m.cols)*m.h];}
+function say(t,bad){var e=$('msg');e.textContent=t;e.style.color=bad?'#a02828':'';}
+
+/* ---------- drawing surface ---------- */
+var cv=$('cv'),cx=cv.getContext('2d'),cell=10,down=false,last=null;
+function sizeCanvas(){var m=M();cell=Math.max(2,Math.min(Math.floor(640/m.w),Math.floor(440/m.h)));cv.width=m.w*cell;cv.height=m.h*cell;}
+function guideImage(){ /* the faint cat behind the drawing: [image, sx, sy, dx, dy] in drawing pixels */
+  if(!catSheet)return null;var d=D();
+  if(mode==='pet')return [catSheet,(d.fr%6)*64,Math.floor(d.fr/6)*40,0,0];
+  if(mode==='costume')return [catSheet,0,0,0,0];
+  if(mode==='hat')return [catSheet,0,0,-22,8];      /* hat column 16 = head centre (38); hat bottom row = head top row (11) */
+  return null;}
+function paint(){
+  var m=M(),d=D(),o=off(d,m,d.fr),i,j,g;cx.imageSmoothingEnabled=false;
+  for(j=0;j<m.h;j+=4)for(i=0;i<m.w;i+=4){cx.fillStyle=((i+j)/4)%2?'#d6dacd':'#e6e9df';cx.fillRect(i*cell,j*cell,4*cell,4*cell);}
+  g=guide&&guideImage();
+  if(g){cx.save();cx.beginPath();cx.rect(0,0,cv.width,cv.height);cx.clip();cx.globalAlpha=.28;cx.drawImage(g[0],g[1],g[2],64,40,g[3]*cell,g[4]*cell,64*cell,40*cell);cx.restore();}
+  if(onion&&m.n>1){var p=(d.fr+m.n-1)%m.n,po=off(d,m,p);cx.globalAlpha=.3;cx.drawImage(d.cv,po[0],po[1],m.w,m.h,0,0,cv.width,cv.height);cx.globalAlpha=1;}
+  cx.drawImage(d.cv,o[0],o[1],m.w,m.h,0,0,cv.width,cv.height);
+  if(grid&&cell>=4){cx.fillStyle='rgba(59,43,51,.13)';for(i=1;i<m.w;i++)cx.fillRect(i*cell,0,1,cv.height);for(j=1;j<m.h;j++)cx.fillRect(0,j*cell,cv.width,1);
+    cx.fillStyle='rgba(59,43,51,.3)';for(i=8;i<m.w;i+=8)cx.fillRect(i*cell,0,1,cv.height);for(j=8;j<m.h;j+=8)cx.fillRect(0,j*cell,cv.width,1);}
+  cx.fillStyle='rgba(192,80,77,.8)';
+  if(mode==='scene')cx.fillRect(0,96*cell,cv.width,2);else cx.fillRect(0,cv.height-3,cv.width,3);
+  if(mode==='hat')cx.fillRect(16*cell-1,0,2,cv.height);
+  if(hover&&hover[0]>=0&&hover[1]>=0&&hover[0]<m.w&&hover[1]<m.h){var bn=(tool==='pen'||tool==='erase')?brush:1,bh=Math.floor((bn-1)/2),hx0=Math.max(0,hover[0]-bh),hy0=Math.max(0,hover[1]-bh),hw=Math.min(m.w,hover[0]-bh+bn)-hx0,hh=Math.min(m.h,hover[1]-bh+bn)-hy0;
+    cx.strokeStyle='#fff';cx.lineWidth=2;cx.strokeRect(hx0*cell+1,hy0*cell+1,hw*cell-2,hh*cell-2);cx.strokeStyle=LINE;cx.lineWidth=1;cx.strokeRect(hx0*cell+.5,hy0*cell+.5,hw*cell-1,hh*cell-1);} /* the outline shows how big the brush is */
+  $('fname').textContent=m.n>1?(d.fr+1)+'/'+m.n+' '+FRAMES[d.fr]:m.label+' '+m.w+' x '+m.h;
+  dirty=true;
+}
+function cellAt(e){var r=cv.getBoundingClientRect(),m=M();return [Math.floor((e.clientX-r.left)/r.width*m.w),Math.floor((e.clientY-r.top)/r.height*m.h)];}
+function snap(){var m=M(),d=D(),o=off(d,m,d.fr);d.undo.push({fr:d.fr,im:d.x.getImageData(o[0],o[1],m.w,m.h)});if(d.undo.length>60)d.undo.shift();d.redo=[];}
+function plot(cx0,cy0){ /* a square brush, `brush` pixels across, kept inside the frame */
+  var m=M(),d=D(),o=off(d,m,d.fr),h=Math.floor((brush-1)/2),x0=Math.max(0,cx0-h),y0=Math.max(0,cy0-h),x1=Math.min(m.w,cx0-h+brush),y1=Math.min(m.h,cy0-h+brush);
+  if(x1<=x0||y1<=y0)return;
+  if(tool==='erase'||forceErase)d.x.clearRect(o[0]+x0,o[1]+y0,x1-x0,y1-y0);else{d.x.fillStyle=col;d.x.fillRect(o[0]+x0,o[1]+y0,x1-x0,y1-y0);}}
+function line(a,b){var x0=a[0],y0=a[1],x1=b[0],y1=b[1],dx=Math.abs(x1-x0),dy=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1,er=dx+dy,e2,n=0;
+  while(n++<400){plot(x0,y0);if(x0===x1&&y0===y1)break;e2=2*er;if(e2>=dy){er+=dy;x0+=sx;}if(e2<=dx){er+=dx;y0+=sy;}}}
+function rgb(hex){return [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)];}
+function fill(px,py){var m=M(),d=D(),o=off(d,m,d.fr),im=d.x.getImageData(o[0],o[1],m.w,m.h),a=im.data,i=(py*m.w+px)*4,t=[a[i],a[i+1],a[i+2],a[i+3]],c=rgb(col),st=[[px,py]],q,x,y;
+  if(t[3]===255&&t[0]===c[0]&&t[1]===c[1]&&t[2]===c[2])return;
+  while(st.length){q=st.pop();x=q[0];y=q[1];if(x<0||y<0||x>=m.w||y>=m.h)continue;i=(y*m.w+x)*4;
+    if(a[i]!==t[0]||a[i+1]!==t[1]||a[i+2]!==t[2]||a[i+3]!==t[3])continue;a[i]=c[0];a[i+1]=c[1];a[i+2]=c[2];a[i+3]=255;st.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);}
+  d.x.putImageData(im,o[0],o[1]);}
+/* Pencil and fingers: once a pencil has drawn, fingers stop drawing (so a resting palm does nothing).
+   A two-finger tap undoes and a three-finger tap redoes. A mouse works as before. */
+var penSeen=false,fingers={},tapN=0,tapT=0,tapMoved=false,strokeId=null,strokeTouch=false,snapT=0,forceErase=false,hover=null,redoKept=null;
+function undoTop(){var d=D(),m=M(),t=d.undo.pop(),o;if(!t)return;o=off(d,m,t.fr);d.x.putImageData(t.im,o[0],o[1]);}
+function endStroke(cancel){if(cancel&&Date.now()-snapT<450){undoTop();if(redoKept)D().redo=redoKept;snapT=0;} /* the first finger of a tap gesture leaves no trace, and redo still works */
+  if(down){down=false;strokeId=null;forceErase=false;}changed();}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();
+  if(e.pointerType==='pen')penSeen=true;
+  if(e.pointerType==='touch'){fingers[e.pointerId]=[e.clientX,e.clientY];var nf=Object.keys(fingers).length;
+    if(nf===1){tapT=Date.now();tapN=1;tapMoved=false;}else{tapN=Math.max(tapN,nf);if(strokeTouch||!down)endStroke(strokeTouch);} /* a second finger means a gesture: take back the dot the first one made */
+    if(penSeen||nf>1)return;}
+  if(down)return;
+  var c=cellAt(e),m=M(),d=D(),o=off(d,m,d.fr);hover=null;
+  if(c[0]<0||c[1]<0||c[0]>=m.w||c[1]>=m.h)return;
+  if(tool==='pick'){var p=d.x.getImageData(o[0]+c[0],o[1]+c[1],1,1).data;if(p[3]){setColour('#'+[p[0],p[1],p[2]].map(function(v){return ('0'+v.toString(16)).slice(-2);}).join(''));setTool('pen');}return;}
+  redoKept=e.pointerType==='touch'?d.redo.slice():null;snap();snapT=e.pointerType==='touch'?Date.now():0;strokeTouch=e.pointerType==='touch';
+  if(tool==='fill'){fill(c[0],c[1]);changed();return;}
+  forceErase=e.pointerType==='pen'&&(e.buttons&32)===32; /* the eraser end of a stylus */
+  down=true;strokeId=e.pointerId;last=c;plot(c[0],c[1]);paint();try{cv.setPointerCapture(e.pointerId);}catch(x){}});
+cv.addEventListener('pointermove',function(e){
+  if(e.pointerType==='touch'&&fingers[e.pointerId]){var f0=fingers[e.pointerId];if(Math.abs(e.clientX-f0[0])+Math.abs(e.clientY-f0[1])>14)tapMoved=true;}
+  if(down&&e.pointerId===strokeId){e.preventDefault();var list=e.getCoalescedEvents?e.getCoalescedEvents():[],i,c;if(!list.length)list=[e];
+    for(i=0;i<list.length;i++){c=cellAt(list[i]);line(last,c);last=c;}paint();return;}
+  if(!down&&e.pointerType!=='touch'){var h=cellAt(e);if(!hover||hover[0]!==h[0]||hover[1]!==h[1]){hover=h;paint();}}}); /* shows which pixel a hovering pencil or mouse is over */
+cv.addEventListener('pointerleave',function(){if(hover){hover=null;paint();}});
+function pointerEnd(e){
+  if(e.pointerType==='touch'&&fingers[e.pointerId]){delete fingers[e.pointerId];
+    if(!Object.keys(fingers).length){if(tapN>=2&&!tapMoved&&Date.now()-tapT<500){if(tapN===2){$('undo').click();say('UNDO');}else{$('redo').click();say('REDO');}}tapN=0;}}
+  if(down&&e.pointerId===strokeId)endStroke(false);}
+window.addEventListener('pointerup',pointerEnd);window.addEventListener('pointercancel',pointerEnd);
+['contextmenu','dragstart','selectstart'].forEach(function(n){cv.addEventListener(n,function(e){e.preventDefault();});});
+['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();});}); /* no pinch-zooming the page by accident */
+document.addEventListener('dblclick',function(e){if(e.target.tagName!=='INPUT')e.preventDefault();});
+
+/* ---------- frame actions ---------- */
+function changed(){paint();thumbs();saveSoon();}
+function restore(from,to){var d=D(),m=M(),s=from.pop(),o;if(!s)return;o=off(d,m,s.fr);to.push({fr:s.fr,im:d.x.getImageData(o[0],o[1],m.w,m.h)});d.fr=s.fr;d.x.putImageData(s.im,o[0],o[1]);changed();}
+function frameCopy(){var m=M(),d=D(),o=off(d,m,d.fr),c=mkCanvas(m.w,m.h);c.getContext('2d').drawImage(d.cv,o[0],o[1],m.w,m.h,0,0,m.w,m.h);return c;}
+function move(dx,dy){var m=M(),d=D(),o=off(d,m,d.fr),c=frameCopy();snap();d.x.clearRect(o[0],o[1],m.w,m.h);
+  d.x.save();d.x.beginPath();d.x.rect(o[0],o[1],m.w,m.h);d.x.clip();d.x.drawImage(c,o[0]+dx,o[1]+dy);d.x.restore();changed();}
+function flip(){var m=M(),d=D(),o=off(d,m,d.fr),c=frameCopy();snap();d.x.clearRect(o[0],o[1],m.w,m.h);d.x.save();d.x.translate(o[0]+m.w,o[1]);d.x.scale(-1,1);d.x.drawImage(c,0,0);d.x.restore();changed();}
+function go(n){var m=M(),d=D();d.fr=(n+m.n)%m.n;paint();thumbs();}
+$('undo').onclick=function(){restore(D().undo,D().redo);};
+$('redo').onclick=function(){restore(D().redo,D().undo);};
+$('flip').onclick=flip;
+$('clear').onclick=function(){var m=M(),d=D(),o=off(d,m,d.fr);snap();d.x.clearRect(o[0],o[1],m.w,m.h);changed();};
+[].forEach.call(document.querySelectorAll('[data-mv]'),function(b){b.onclick=function(){var v=b.getAttribute('data-mv').split(',');move(+v[0],+v[1]);};});
+$('prev').onclick=function(){go(D().fr-1);};
+$('next').onclick=function(){go(D().fr+1);};
+$('copyprev').onclick=function(){var m=M(),d=D(),o=off(d,m,d.fr),p=off(d,m,(d.fr+m.n-1)%m.n);snap();d.x.clearRect(o[0],o[1],m.w,m.h);d.x.drawImage(d.cv,p[0],p[1],m.w,m.h,o[0],o[1],m.w,m.h);changed();};
+function toggle(id,get,set){var b=$(id);function show(){b.classList.toggle('on',get());}b.onclick=function(){set(!get());show();paint();};show();}
+toggle('onion',function(){return onion;},function(v){onion=v;});
+toggle('guide',function(){return guide;},function(v){guide=v;});
+toggle('gridb',function(){return grid;},function(v){grid=v;});
+
+/* ---------- tools and colours ---------- */
+function setTool(t){tool=t;[].forEach.call($('tools').children,function(b){b.classList.toggle('on',b.getAttribute('data-t')===t);});}
+function setColour(c){col=c;$('cur').style.background=c;$('custom').value=c;[].forEach.call($('pal').children,function(b){b.classList.toggle('on',b.getAttribute('data-c')===c);});if(tool==='erase'||tool==='pick')setTool('pen');}
+TOOLS.forEach(function(t){var b=document.createElement('button');b.className='btn';b.textContent=t[1];b.setAttribute('data-t',t[0]);b.onclick=function(){setTool(t[0]);};$('tools').appendChild(b);});
+PALETTE.forEach(function(c){var b=document.createElement('button');b.className='sw';b.style.background=c;b.setAttribute('data-c',c);
+  b.setAttribute('aria-label',c==='#ff00ff'?'Magenta hat marker':'Colour '+c);b.title=c==='#ff00ff'?'Hat marker: one pixel just above the head pins hats to that spot. Never shown in the game.':c;
+  b.onclick=function(){setColour(c);};$('pal').appendChild(b);});
+$('custom').addEventListener('input',function(e){setColour(e.target.value);});
+function setBrush(n){brush=n;[].forEach.call($('sizes').children,function(b,i){b.classList.toggle('on',i+1===n);b.setAttribute('aria-pressed',i+1===n);});}
+[1,2,3,4].forEach(function(n){var b=document.createElement('button');b.className='btn';b.textContent=n;b.setAttribute('aria-label','Brush '+n+' pixel'+(n>1?'s':'')+' wide');b.onclick=function(){setBrush(n);if(tool!=='erase')setTool('pen');};$('sizes').appendChild(b);});
+
+/* ---------- frame strip ---------- */
+function thumbs(){var m=M(),d=D(),s=$('strip'),i,b,c,o;
+  s.style.display=m.n>1?'':'none';if(m.n<2)return;
+  if(s.children.length!==m.n){s.innerHTML='';for(i=0;i<m.n;i++){b=document.createElement('button');b.className='thumb';b.setAttribute('aria-label','Frame '+(i+1)+', '+FRAMES[i]);
+      c=mkCanvas(m.w,m.h);b.appendChild(c);b.appendChild(document.createTextNode(FRAMES[i]));(function(n){b.onclick=function(){go(n);};})(i);s.appendChild(b);}}
+  for(i=0;i<m.n;i++){b=s.children[i];b.classList.toggle('on',i===d.fr);c=b.firstChild.getContext('2d');o=off(d,m,i);c.clearRect(0,0,m.w,m.h);c.drawImage(d.cv,o[0],o[1],m.w,m.h,0,0,m.w,m.h);}
+}
+
+/* ---------- reading a sheet: where the body and the head are, as the game works them out ---------- */
+function analyse(sheet){var w=sheet.width,x=sheet.getContext('2d',{willReadFrequently:true}),a=x.getImageData(0,0,w,80).data,n,px,py,i,ox,oy,fx0=64,fx1=-1,has=[],hat=[],hx=[],bcx,last=-1;
+  for(n=0;n<12;n++){ox=(n%6)*64;oy=Math.floor(n/6)*40;has[n]=false;for(py=0;py<40&&!has[n];py++)for(px=0;px<64;px++)if(a[((oy+py)*w+ox+px)*4+3]>40){has[n]=true;break;}}
+  for(py=37;py<40;py++)for(px=0;px<64;px++)if(a[(py*w+px)*4+3]>40){if(px<fx0)fx0=px;if(px>fx1)fx1=px;}
+  bcx=fx1<0?32:(fx0+fx1+1)/2;
+  for(n=0;n<12;n++){ox=(n%6)*64;oy=Math.floor(n/6)*40;var hy=-1,mk=null;
+    for(py=0;py<40;py++)for(px=0;px<64;px++){i=((oy+py)*w+ox+px)*4;if(a[i+3]>40&&a[i]>245&&a[i+1]<10&&a[i+2]>245)mk=[px,py];}
+    for(py=0;py<40&&hy<0;py++)for(px=Math.max(0,Math.round(bcx)-6);px<Math.min(64,Math.round(bcx)+6);px++)if(a[((oy+py)*w+ox+px)*4+3]>40){hy=py;break;}
+    hat[n]=mk?mk[1]+1:(hy<0?11:hy);hx[n]=mk?mk[0]+.5:bcx;}
+  return {has:has,hat:hat,hx:hx,bcx:bcx,use:function(n){while(n>0&&!has[n])n--;return n;}}; /* an empty frame shows the one before, as the export fills it */
+}
+
+/* ---------- preview: the drawing as the game shows it ---------- */
+var pv=$('pv'),pc=pv.getContext('2d'),tick=0,info=null,infoFor=null,toyBox=null;
+var HOP=[0,0,2,4,5,5,4,2,0,0],HOPBIG=[0,0,3,5,7,7,5,3,0,0];
+function bbox(c){var a=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,c.width,c.height).data,x0=c.width,x1=-1,y0=c.height,x,y;
+  for(y=0;y<c.height;y++)for(x=0;x<c.width;x++)if(a[(y*c.width+x)*4+3]>40){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;}
+  return x1<0?null:{x:x0,y:y0,w:x1-x0+1,h:c.height-y0};}
+function preview(){
+  tick++;var useMine=mode==='pet'||(onMine&&bbox(docs.pet.cv)),sheet=useMine?docs.pet.cv:catSheet;if(!sheet)return;
+  if(dirty||infoFor!==sheet){info=analyse(sheet);infoFor=sheet;toyBox=mode==='toy'?bbox(docs.toy.cv):null;dirty=false;}
+  var S=4,G=192,q=tick%10,hop=0,fr=F.idle1,x=140,flipX=false,t=tick;pc.imageSmoothingEnabled=false;
+  pc.fillStyle=LCD;pc.fillRect(0,0,280,200);
+  if(mode==='scene')pc.drawImage(docs.scene.cv,0,0,280,200);else{pc.fillStyle=INK;pc.fillRect(0,G,280,2);}
+  if(motion==='idle')fr=t%46<2?F.blink:((t/7|0)%2?F.idle2:F.idle1);
+  else if(motion==='walk'){fr=(t/2|0)%2?F.walk2:F.walk1;var ph=(t%120)/60;flipX=ph>=1;x=140+(flipX?(1.5-ph):(ph-.5))*70;}
+  else if(motion==='hop'){hop=HOP[q];fr=(q<2||q>7)?F.crouch:F.jump;}
+  else if(motion==='happy'){hop=HOPBIG[q];fr=(q<2||q>7)?F.crouch:F.happy;}
+  else if(motion==='focus')fr=(t/8|0)%2?F.focus2:F.focus1;
+  else fr=(t/10|0)%2?F.sad2:F.sad1;
+  if(mode==='toy')x-=30;
+  var n=info.use(fr),sx=(n%6)*64,sy=Math.floor(n/6)*40,gy=G-hop*S,dir=flipX?-1:1;
+  function onPet(img,w,h,left,top){ /* left, top in pet pixels relative to the frame; mirrored with the pet */
+    if(flipX){pc.save();pc.translate(x,0);pc.scale(-1,1);pc.drawImage(img,(left-32)*S,gy-(40-top)*S,w*S,h*S);pc.restore();}
+    else pc.drawImage(img,x+(left-32)*S,gy-(40-top)*S,w*S,h*S);}
+  pc.fillStyle='rgba(74,28,28,.15)';pc.fillRect(Math.round(x+dir*(info.bcx-32)*S-50),G+2,100,4);
+  if(flipX){pc.save();pc.translate(x,0);pc.scale(-1,1);pc.drawImage(sheet,sx,sy,64,40,-32*S,gy-40*S,64*S,40*S);pc.restore();}else pc.drawImage(sheet,sx,sy,64,40,x-32*S,gy-40*S,64*S,40*S);
+  if(mode==='costume')onPet(docs.costume.cv,64,40,info.bcx-38,0);
+  if(mode==='hat')onPet(docs.hat.cv,32,20,info.hx[n]-16,info.hat[n]+1-20);
+  if(mode==='toy'&&toyBox)pc.drawImage(docs.toy.cv,toyBox.x,toyBox.y,toyBox.w,toyBox.h,280-6-toyBox.w*2,G-toyBox.h*2,toyBox.w*2,toyBox.h*2);
+}
+MOTIONS.forEach(function(mo){var b=document.createElement('button');b.className='btn';b.textContent=mo[1];b.setAttribute('data-m',mo[0]);
+  b.onclick=function(){motion=mo[0];[].forEach.call($('motions').children,function(c){c.classList.toggle('on',c===b);});};if(mo[0]===motion)b.classList.add('on');$('motions').appendChild(b);});
+$('onwho').onclick=function(){onMine=!onMine;showWho();};
+function showWho(){var b=$('onwho');b.style.display=mode==='pet'?'none':'';b.textContent='SHOWN ON: '+(onMine?'MY PET':'CAT');}
+
+/* ---------- name, rarity, modes ---------- */
+['COMMON','RARE','SUPER'].forEach(function(l,i){var b=document.createElement('button');b.className='btn';b.textContent=l;b.onclick=function(){D().stars=i+1;showMeta();saveSoon();};$('stars').appendChild(b);});
+function showMeta(){var d=D();$('nm').value=d.name;[].forEach.call($('stars').children,function(b,i){b.classList.toggle('on',i+1===d.stars);b.setAttribute('aria-pressed',i+1===d.stars);});}
+$('nm').addEventListener('input',function(e){D().name=e.target.value.toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,8);saveSoon();});
+Object.keys(MODES).forEach(function(k){var b=document.createElement('button');b.className='btn';b.textContent=MODES[k].label;b.setAttribute('data-k',k);b.onclick=function(){setMode(k);};$('tabs').appendChild(b);});
+function setMode(k){mode=k;var m=M();
+  [].forEach.call($('tabs').children,function(b){b.classList.toggle('on',b.getAttribute('data-k')===k);});
+  $('prev').style.display=$('next').style.display=$('copyprev').style.display=$('onion').style.display=m.n>1?'':'none';
+  $('guide').style.display=(k==='pet'||k==='hat'||k==='costume')?'':'none';
+  $('fromcat').style.display=k==='pet'?'':'none';
+  $('help').innerHTML=m.help+' Then put the PNG in <b>my-content/'+m.folder+'</b> and run Update game.';
+  sizeCanvas();showMeta();showWho();paint();thumbs();say('');saveSoon();}
+
+/* ---------- export, open, new ---------- */
+function fileName(){var d=D(),s=d.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||M().def;return s+'_'+d.stars+'.png';}
+function exportCanvas(){var m=M(),d=D(),c,x,n,inf,b;
+  if(mode==='pet'){inf=analyse(d.cv);if(inf.has.indexOf(true)<0)return null;c=mkCanvas(384,80);x=c.getContext('2d');
+    var first=inf.has.indexOf(true),src;for(n=0;n<12;n++){src=inf.has[n]?n:(n>first?inf.use(n):first);x.drawImage(d.cv,(src%6)*64,Math.floor(src/6)*40,64,40,(n%6)*64,Math.floor(n/6)*40,64,40);}return c;}
+  b=bbox(d.cv);if(!b)return null;
+  if(mode==='toy'){c=mkCanvas(b.w,b.h);c.getContext('2d').drawImage(d.cv,b.x,b.y,b.w,b.h,0,0,b.w,b.h);return c;} /* a toy is trimmed to its own size; the bottom stays the ground */
+  c=mkCanvas(m.w,m.h);c.getContext('2d').drawImage(d.cv,0,0);return c;}
+$('export').onclick=function(){var c=exportCanvas(),fn=fileName();if(!c){say('DRAW SOMETHING FIRST',true);return;}
+  var bin=atob(c.toDataURL('image/png').split(',')[1]),u=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);var blob=new Blob([u],{type:'image/png'});
+  if(DL){DL.save({filename:fn,data:blob}).then(function(){say('SAVED '+fn.toUpperCase()+' ('+c.width+' x '+c.height+')');},function(er){say(er&&er.code==='declined'?'NOT SAVED':'COULD NOT SAVE THE FILE HERE',true);});return;}
+  try{var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();a.remove();say('SAVED '+fn.toUpperCase()+' ('+c.width+' x '+c.height+')');}catch(e){say('COULD NOT SAVE THE FILE',true);}};
+function resetDoc(){var d=D();d.x.clearRect(0,0,d.cv.width,d.cv.height);d.undo=[];d.redo=[];d.fr=0;}
+$('fresh').onclick=function(){resetDoc();D().name='';showMeta();changed();say('BLANK '+M().label+'. DRAW AWAY');};
+$('fromcat').onclick=function(){if(!catSheet)return;resetDoc();D().x.drawImage(catSheet,0,0);changed();say('THE CAT IS LOADED. DRAW OVER IT');};
+$('import').onclick=function(){$('file').value='';$('file').click();};
+$('file').addEventListener('change',function(){var fl=$('file').files[0];if(!fl)return;var rd=new FileReader();
+  rd.onload=function(){var im=new Image();im.onerror=function(){say('THAT FILE IS NOT A PICTURE',true);};
+    im.onload=function(){var m=M(),d=D(),k,o=off(d,m,d.fr),nm=fl.name.replace(/\.[a-z0-9]+$/i,''),st=nm.match(/_([123])$/);d.x.imageSmoothingEnabled=false;
+      if(mode==='pet'){k=im.height/80;
+        if(k>=1&&k%1===0&&(im.width===384*k||im.width===320*k)){resetDoc();d.x.drawImage(im,0,0,im.width/k,80);
+          if(im.width===320*k){d.x.drawImage(d.cv,192,40,64,40,320,0,64,40);d.x.drawImage(d.cv,256,40,64,40,320,40,64,40);}}
+        else if(im.width%64===0&&im.height===im.width/64*40){snap();d.x.clearRect(o[0],o[1],64,40);d.x.drawImage(im,o[0],o[1],64,40);}
+        else{say('A PET PNG IS A 384 x 80 SHEET OR ONE 64 x 40 FRAME',true);return;}}
+      else{k=im.width/m.w;
+        if(k>=1&&k%1===0&&im.height===m.h*k){resetDoc();d.x.drawImage(im,0,0,m.w,m.h);}
+        else if(im.width<=m.w&&im.height<=m.h){resetDoc();d.x.drawImage(im,Math.floor((m.w-im.width)/2),m.h-im.height);}
+        else{say('TOO BIG: A '+m.label+' IS '+m.w+' x '+m.h,true);return;}}
+      if(st){d.stars=+st[1];nm=nm.slice(0,-2);}
+      d.name=nm.toUpperCase().replace(/[^A-Z0-9 ]+/g,' ').trim().slice(0,8);showMeta();changed();say('OPENED '+fl.name.toUpperCase());};
+    im.src=rd.result;};
+  rd.readAsDataURL(fl);});
+
+/* ---------- drafts are kept in this browser ---------- */
+var KEY='blobpal.studio.v1',timer=null;
+function saveSoon(){clearTimeout(timer);timer=setTimeout(function(){try{var o={mode:mode,docs:{}};Object.keys(docs).forEach(function(k){o.docs[k]={n:docs[k].name,s:docs[k].stars,d:docs[k].cv.toDataURL('image/png')};});localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}},500);}
+function loadDrafts(done){var o=null,left=0;try{o=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+  if(!o||!o.docs){done(false);return;}
+  Object.keys(o.docs).forEach(function(k){var s=o.docs[k],d=docs[k];if(!d||!s)return;d.name=s.n||'';d.stars=s.s||1;if(!s.d)return;left++;
+    var im=new Image();im.onload=function(){if(im.width===d.cv.width&&im.height===d.cv.height)d.x.drawImage(im,0,0);if(!--left)done(true,o.mode);};im.onerror=function(){if(!--left)done(true,o.mode);};im.src=s.d;});
+  if(!left)done(true,o.mode);}
+
+/* ---------- keys ---------- */
+document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT')return;var k=e.key.toLowerCase();
+  if((e.metaKey||e.ctrlKey)&&k==='z'){e.preventDefault();if(e.shiftKey)$('redo').click();else $('undo').click();return;}
+  if(e.metaKey||e.ctrlKey)return;
+  if(k>='1'&&k<='4'){setBrush(+k);return;}
+  if(k==='b')setTool('pen');else if(k==='e')setTool('erase');else if(k==='g')setTool('fill');else if(k==='i')setTool('pick');
+  else if(k===','||k==='arrowleft'){e.preventDefault();go(D().fr-1);}else if(k==='.'||k==='arrowright'){e.preventDefault();go(D().fr+1);}});
+
+/* ---------- start ---------- */
+setTool('pen');setColour(col);setBrush(1);
+var ci=new Image();
+ci.onload=function(){catSheet=mkCanvas(384,80);catSheet.getContext('2d',{willReadFrequently:true}).drawImage(ci,0,0);
+  loadDrafts(function(had,m){
+    if(!had||!bbox(docs.pet.cv)){docs.pet.x.drawImage(catSheet,0,0);if(!had)say('THIS IS THE EXAMPLE CAT. DRAW OVER IT, OR PRESS NEW (BLANK)');}
+    setMode(MODES[m]?m:'pet');
+    if(!$('msg').textContent&&window.matchMedia&&window.matchMedia('(pointer:coarse)').matches)say('TWO-FINGER TAP = UNDO. THREE-FINGER TAP = REDO');});};
+ci.src=CAT;
+setMode('pet');
+setInterval(preview,100);
+})();
+</script>
+</body>
+</html>
